@@ -120,7 +120,6 @@ jobs:
               implementation("androidx.appcompat:appcompat:1.7.0")
               implementation("androidx.core:core-ktx:1.15.0")
               implementation("androidx.core:core-splashscreen:1.0.1")
-              implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
           }
           EOF_APP
 
@@ -211,7 +210,6 @@ jobs:
           import androidx.appcompat.app.AppCompatActivity
           import androidx.core.content.FileProvider
           import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-          import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
           import org.json.JSONObject
           import java.io.File
           import java.net.HttpURLConnection
@@ -221,9 +219,7 @@ jobs:
 
               private lateinit var webView: WebView
               private lateinit var progress: ProgressBar
-              private lateinit var swipeRefresh: SwipeRefreshLayout
               private lateinit var errorView: LinearLayout
-              private var lastScrollTime = 0L
 
               @SuppressLint("SetJavaScriptEnabled")
               override fun onCreate(savedInstanceState: Bundle?) {
@@ -233,7 +229,6 @@ jobs:
 
                   webView = findViewById(R.id.webView)
                   progress = findViewById(R.id.progress)
-                  swipeRefresh = findViewById(R.id.swipeRefresh)
                   errorView = findViewById(R.id.errorView)
 
                   webView.settings.apply {
@@ -245,15 +240,6 @@ jobs:
                       loadWithOverviewMode = true
                       useWideViewPort = true
                   }
-
-                  swipeRefresh.setColorSchemeColors(getColor(R.color.accent))
-                  webView.setOnScrollChangeListener { _, _, _, _, _ ->
-                      lastScrollTime = System.currentTimeMillis()
-                  }
-                  swipeRefresh.setOnChildScrollUpCallback { _, _ ->
-                      webView.scrollY > 0 || System.currentTimeMillis() - lastScrollTime < 400
-                  }
-                  swipeRefresh.setOnRefreshListener { webView.reload() }
 
                   findViewById<Button>(R.id.retryButton).setOnClickListener {
                       errorView.visibility = View.GONE
@@ -283,7 +269,6 @@ jobs:
 
                       override fun onPageFinished(view: WebView?, url: String?) {
                           progress.visibility = View.GONE
-                          swipeRefresh.isRefreshing = false
                       }
 
                       override fun onReceivedError(
@@ -293,7 +278,6 @@ jobs:
                       ) {
                           if (request?.isForMainFrame != true) return
                           progress.visibility = View.GONE
-                          swipeRefresh.isRefreshing = false
                           webView.visibility = View.GONE
                           errorView.visibility = View.VISIBLE
                       }
@@ -460,17 +444,10 @@ jobs:
               android:layout_height="match_parent"
               android:background="@color/background">
 
-              <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-                  android:id="@+id/swipeRefresh"
+              <WebView
+                  android:id="@+id/webView"
                   android:layout_width="match_parent"
-                  android:layout_height="match_parent">
-
-                  <WebView
-                      android:id="@+id/webView"
-                      android:layout_width="match_parent"
-                      android:layout_height="match_parent" />
-
-              </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+                  android:layout_height="match_parent" />
 
               <LinearLayout
                   android:id="@+id/errorView"
@@ -512,7 +489,7 @@ jobs:
                   android:id="@+id/menuButton"
                   android:layout_width="40dp"
                   android:layout_height="40dp"
-                  android:layout_gravity="bottom|end"
+                  android:layout_gravity="top|end"
                   android:layout_margin="12dp"
                   android:alpha="0.55"
                   android:background="@drawable/bg_menu_button"

@@ -435,6 +435,50 @@ jobs:
                   android:pathData="M54,52m-3.5,0a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0" />
           </vector>
           EOF_MONO
+              - name: Use site logo for icon and splash
+        run: |
+          set -e
+          RES=app/src/main/res
+          mkdir -p "$RES/drawable-xxxhdpi" "$RES/mipmap-mdpi" "$RES/mipmap-hdpi" \
+                   "$RES/mipmap-xhdpi" "$RES/mipmap-xxhdpi" "$RES/mipmap-xxxhdpi"
+
+          curl -fsSL https://aedbot.pages.dev/favicon.svg -o /tmp/logo.svg || true
+          curl -fsSL https://aedbot.pages.dev/aedbot-logo-transparent.webp -o /tmp/logo.webp || true
+
+          if [ -s /tmp/logo.svg ] && command -v rsvg-convert >/dev/null 2>&1; then
+            rsvg-convert -w 1024 -h 1024 /tmp/logo.svg -o /tmp/logo.png
+          elif [ -s /tmp/logo.svg ]; then
+            convert -background none -density 600 /tmp/logo.svg -resize 1024x1024 /tmp/logo.png
+          elif [ -s /tmp/logo.webp ]; then
+            convert /tmp/logo.webp -resize 1024x1024 /tmp/logo.png
+          else
+            echo "logo not found on site"; exit 1
+          fi
+
+          convert /tmp/logo.png -background none -trim +repage /tmp/logo-trim.png
+
+          for spec in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            d="${spec%%:*}"; s="${spec##*:}"; inner=$((s*72/100))
+            convert /tmp/logo-trim.png -resize "${inner}x${inner}" \
+              -gravity center -background none -extent "${s}x${s}" \
+              "$RES/mipmap-$d/ic_launcher.png"
+          done
+
+          convert /tmp/logo-trim.png -resize 264x264 \
+            -gravity center -background none -extent 432x432 \
+            "$RES/drawable-xxxhdpi/ic_launcher_foreground.png"
+
+          convert /tmp/logo-trim.png -resize 264x264 -fill white -colorize 100 \
+            -gravity center -background none -extent 432x432 \
+            "$RES/drawable-xxxhdpi/ic_launcher_monochrome.png"
+
+          convert /tmp/logo-trim.png -resize 384x384 \
+            -gravity center -background none -extent 576x576 \
+            "$RES/drawable-xxxhdpi/splash_icon.png"
+
+          rm -f "$RES/drawable/ic_launcher_foreground.xml" "$RES/drawable/ic_launcher_monochrome.xml"
+          sed -i 's|@drawable/ic_launcher_foreground</item>|@drawable/splash_icon</item>|' "$RES/values/themes.xml"
+          echo "icon + splash generated from site logo"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

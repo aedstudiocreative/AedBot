@@ -16,8 +16,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Generate Gradle files
+            - name: Generate Gradle files
         run: |
+          mkdir -p app
           cat > settings.gradle.kts <<'EOF_SETTINGS'
           pluginManagement {
               repositories {

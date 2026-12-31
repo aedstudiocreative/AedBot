@@ -223,6 +223,7 @@ jobs:
               private lateinit var progress: ProgressBar
               private lateinit var swipeRefresh: SwipeRefreshLayout
               private lateinit var errorView: LinearLayout
+              private var lastScrollTime = 0L
 
               @SuppressLint("SetJavaScriptEnabled")
               override fun onCreate(savedInstanceState: Bundle?) {
@@ -246,7 +247,12 @@ jobs:
                   }
 
                   swipeRefresh.setColorSchemeColors(getColor(R.color.accent))
-                  swipeRefresh.setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
+                  webView.setOnScrollChangeListener { _, _, _, _, _ ->
+                      lastScrollTime = System.currentTimeMillis()
+                  }
+                  swipeRefresh.setOnChildScrollUpCallback { _, _ ->
+                      webView.scrollY > 0 || System.currentTimeMillis() - lastScrollTime < 400
+                  }
                   swipeRefresh.setOnRefreshListener { webView.reload() }
 
                   findViewById<Button>(R.id.retryButton).setOnClickListener {

@@ -1,0 +1,471 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Generate Android project
+        run: |
+          mkdir -p app/src/main/java/dev/aedbot/app
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/mipmap-anydpi-v26
+          mkdir -p app/src/main/res/drawable
+
+          cat > settings.gradle.kts <<'EOF_SETTINGS'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "aedbot"
+          include(":app")
+          EOF_SETTINGS
+
+          cat > build.gradle.kts <<'EOF_ROOT'
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+          }
+          EOF_ROOT
+
+          cat > gradle.properties <<'EOF_PROPS'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          org.gradle.parallel=true
+          org.gradle.caching=true
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          kotlin.code.style=official
+          EOF_PROPS
+
+          cat > app/build.gradle.kts <<'EOF_APP'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "dev.aedbot.app"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "dev.aedbot.app"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0.0"
+              }
+
+              buildTypes {
+                  debug {
+                      applicationIdSuffix = ".debug"
+                      versionNameSuffix = "-debug"
+                  }
+                  release {
+                      isMinifyEnabled = false
+                      proguardFiles(
+                          getDefaultProguardFile("proguard-android-optimize.txt"),
+                          "proguard-rules.pro"
+                      )
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+
+          dependencies {
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("androidx.core:core-ktx:1.15.0")
+              implementation("androidx.core:core-splashscreen:1.0.1")
+              implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+          }
+          EOF_APP
+
+          cat > app/proguard-rules.pro <<'EOF_PROGUARD'
+          # Thin WebView wrapper - no custom rules required.
+          EOF_PROGUARD
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF_MANIFEST'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:roundIcon="@mipmap/ic_launcher"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.Aedbot"
+                  android:usesCleartextTraffic="false">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"
+                      android:exported="true"
+                      android:launchMode="singleTask"
+                      android:theme="@style/Theme.Aedbot.Splash"
+                      android:windowSoftInputMode="adjustResize">
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+
+          </manifest>
+          EOF_MANIFEST
+
+          cat > app/src/main/java/dev/aedbot/app/MainActivity.kt <<'EOF_MAIN'
+          package dev.aedbot.app
+
+          import android.annotation.SuppressLint
+          import android.content.ActivityNotFoundException
+          import android.content.Intent
+          import android.graphics.Bitmap
+          import android.os.Bundle
+          import android.view.View
+          import android.webkit.WebResourceError
+          import android.webkit.WebResourceRequest
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import android.widget.Button
+          import android.widget.LinearLayout
+          import android.widget.ProgressBar
+          import androidx.activity.OnBackPressedCallback
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+          import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+
+          class MainActivity : AppCompatActivity() {
+
+              private lateinit var webView: WebView
+              private lateinit var progress: ProgressBar
+              private lateinit var swipeRefresh: SwipeRefreshLayout
+              private lateinit var errorView: LinearLayout
+
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  installSplashScreen()
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+
+                  webView = findViewById(R.id.webView)
+                  progress = findViewById(R.id.progress)
+                  swipeRefresh = findViewById(R.id.swipeRefresh)
+                  errorView = findViewById(R.id.errorView)
+
+                  webView.settings.apply {
+                      javaScriptEnabled = true
+                      domStorageEnabled = true
+                      databaseEnabled = true
+                      mediaPlaybackRequiresUserGesture = false
+                      setSupportZoom(false)
+                      loadWithOverviewMode = true
+                      useWideViewPort = true
+                  }
+
+                  swipeRefresh.setColorSchemeColors(getColor(R.color.accent))
+                  swipeRefresh.setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
+                  swipeRefresh.setOnRefreshListener { webView.reload() }
+
+                  findViewById<Button>(R.id.retryButton).setOnClickListener {
+                      errorView.visibility = View.GONE
+                      webView.visibility = View.VISIBLE
+                      webView.loadUrl(START_URL)
+                  }
+
+                  webView.webViewClient = object : WebViewClient() {
+                      override fun shouldOverrideUrlLoading(
+                          view: WebView?,
+                          request: WebResourceRequest?
+                      ): Boolean {
+                          val url = request?.url ?: return false
+                          if (url.host == APP_HOST) return false
+                          try {
+                              startActivity(Intent(Intent.ACTION_VIEW, url))
+                          } catch (_: ActivityNotFoundException) {
+                          }
+                          return true
+                      }
+
+                      override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                          progress.visibility = View.VISIBLE
+                      }
+
+                      override fun onPageFinished(view: WebView?, url: String?) {
+                          progress.visibility = View.GONE
+                          swipeRefresh.isRefreshing = false
+                      }
+
+                      override fun onReceivedError(
+                          view: WebView?,
+                          request: WebResourceRequest?,
+                          error: WebResourceError?
+                      ) {
+                          if (request?.isForMainFrame != true) return
+                          progress.visibility = View.GONE
+                          swipeRefresh.isRefreshing = false
+                          webView.visibility = View.GONE
+                          errorView.visibility = View.VISIBLE
+                      }
+                  }
+
+                  onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+                      override fun handleOnBackPressed() {
+                          if (webView.canGoBack()) {
+                              webView.goBack()
+                          } else {
+                              isEnabled = false
+                              onBackPressedDispatcher.onBackPressed()
+                          }
+                      }
+                  })
+
+                  if (savedInstanceState == null) {
+                      webView.loadUrl(START_URL)
+                  } else {
+                      webView.restoreState(savedInstanceState)
+                  }
+              }
+
+              override fun onSaveInstanceState(outState: Bundle) {
+                  super.onSaveInstanceState(outState)
+                  webView.saveState(outState)
+              }
+
+              override fun onDestroy() {
+                  webView.destroy()
+                  super.onDestroy()
+              }
+
+              companion object {
+                  private const val APP_HOST = "aedbot.pages.dev"
+                  private const val START_URL = "https://aedbot.pages.dev/"
+              }
+          }
+          EOF_MAIN
+
+          cat > app/src/main/res/layout/activity_main.xml <<'EOF_LAYOUT'
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="@color/background">
+
+              <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+                  android:id="@+id/swipeRefresh"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent">
+
+                  <WebView
+                      android:id="@+id/webView"
+                      android:layout_width="match_parent"
+                      android:layout_height="match_parent" />
+
+              </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+              <LinearLayout
+                  android:id="@+id/errorView"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:gravity="center"
+                  android:orientation="vertical"
+                  android:padding="32dp"
+                  android:visibility="gone">
+
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:gravity="center"
+                      android:text="@string/error_title"
+                      android:textColor="@color/on_background"
+                      android:textSize="18sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="8dp"
+                      android:gravity="center"
+                      android:text="@string/error_message"
+                      android:textColor="@color/on_background_muted"
+                      android:textSize="14sp" />
+
+                  <Button
+                      android:id="@+id/retryButton"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="24dp"
+                      android:text="@string/retry" />
+
+              </LinearLayout>
+
+              <ProgressBar
+                  android:id="@+id/progress"
+                  style="?android:attr/progressBarStyleHorizontal"
+                  android:layout_width="match_parent"
+                  android:layout_height="3dp"
+                  android:layout_gravity="top"
+                  android:indeterminate="true"
+                  android:visibility="gone" />
+
+          </FrameLayout>
+          EOF_LAYOUT
+
+          cat > app/src/main/res/values/strings.xml <<'EOF_STRINGS'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">Aedbot</string>
+              <string name="error_title">Tidak bisa terhubung</string>
+              <string name="error_message">Periksa koneksi internet kamu, lalu coba lagi.</string>
+              <string name="retry">Coba lagi</string>
+          </resources>
+          EOF_STRINGS
+
+          cat > app/src/main/res/values/colors.xml <<'EOF_COLORS'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="background">#0B0B0F</color>
+              <color name="on_background">#FFFFFF</color>
+              <color name="on_background_muted">#9AA0A6</color>
+              <color name="accent">#4F8CFF</color>
+              <color name="ic_launcher_background">#0B0B0F</color>
+          </resources>
+          EOF_COLORS
+
+          cat > app/src/main/res/values/themes.xml <<'EOF_THEMES'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.Aedbot" parent="Theme.AppCompat.DayNight.NoActionBar">
+                  <item name="android:windowBackground">@color/background</item>
+                  <item name="android:statusBarColor">@color/background</item>
+                  <item name="android:navigationBarColor">@color/background</item>
+                  <item name="android:windowLightStatusBar">false</item>
+              </style>
+
+              <style name="Theme.Aedbot.Splash" parent="Theme.SplashScreen">
+                  <item name="windowSplashScreenBackground">@color/background</item>
+                  <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+                  <item name="postSplashScreenTheme">@style/Theme.Aedbot</item>
+              </style>
+          </resources>
+          EOF_THEMES
+
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF_ICON'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+              <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+          </adaptive-icon>
+          EOF_ICON
+
+          cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'EOF_FG'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+
+              <path
+                  android:fillColor="#FFFFFF"
+                  android:pathData="M36,32h36a10,10 0 0 1 10,10v20a10,10 0 0 1 -10,10H58l-14,12v-12h-8a10,10 0 0 1 -10,-10V42a10,10 0 0 1 10,-10z" />
+
+              <path
+                  android:fillColor="#4F8CFF"
+                  android:pathData="M54,52m-9,0a9,9 0 1,0 18,0a9,9 0 1,0 -18,0" />
+
+              <path
+                  android:fillColor="#0B0B0F"
+                  android:pathData="M54,52m-3.5,0a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0" />
+          </vector>
+          EOF_FG
+
+          cat > app/src/main/res/drawable/ic_launcher_monochrome.xml <<'EOF_MONO'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+
+              <path
+                  android:fillColor="#FFFFFF"
+                  android:pathData="M36,32h36a10,10 0 0 1 10,10v20a10,10 0 0 1 -10,10H58l-14,12v-12h-8a10,10 0 0 1 -10,-10V42a10,10 0 0 1 10,-10z" />
+
+              <path
+                  android:fillColor="#000000"
+                  android:pathData="M54,52m-9,0a9,9 0 1,0 18,0a9,9 0 1,0 -18,0" />
+
+              <path
+                  android:fillColor="#FFFFFF"
+                  android:pathData="M54,52m-3.5,0a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0" />
+          </vector>
+          EOF_MONO
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aedbot-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Publish APK to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Aedbot APK build ${{ github.run_number }}
+          files: app/build/outputs/apk/debug/*.apk

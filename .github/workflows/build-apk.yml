@@ -16,15 +16,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Generate Android project
+      - name: Generate Gradle files
         run: |
-          mkdir -p app/src/main/java/dev/aedbot/app
-          mkdir -p app/src/main/res/layout
-          mkdir -p app/src/main/res/values
-          mkdir -p app/src/main/res/xml
-          mkdir -p app/src/main/res/mipmap-anydpi-v26
-          mkdir -p app/src/main/res/drawable
-
           cat > settings.gradle.kts <<'EOF_SETTINGS'
           pluginManagement {
               repositories {
@@ -133,6 +126,11 @@ jobs:
           cat > app/proguard-rules.pro <<'EOF_PROGUARD'
           # Thin WebView wrapper - no custom rules required.
           EOF_PROGUARD
+
+      - name: Generate manifest and Kotlin sources
+        run: |
+          mkdir -p app/src/main/java/dev/aedbot/app
+          mkdir -p app/src/main/res/xml
 
           cat > app/src/main/AndroidManifest.xml <<'EOF_MANIFEST'
           <?xml version="1.0" encoding="utf-8"?>
@@ -440,6 +438,13 @@ jobs:
               }
           }
           EOF_MAIN
+
+      - name: Generate resources
+        run: |
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/mipmap-anydpi-v26
+          mkdir -p app/src/main/res/drawable
 
           cat > app/src/main/res/layout/activity_main.xml <<'EOF_LAYOUT'
           <?xml version="1.0" encoding="utf-8"?>

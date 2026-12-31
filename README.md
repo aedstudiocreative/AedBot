@@ -9,60 +9,65 @@ Repo ini **hanya berisi satu file**: `.github/workflows/build-apk.yml`. Seluruh 
 
 - WebView full-screen ke `https://aedbot.pages.dev`
 - Splash screen dengan logo dari situs
-- Pull-to-refresh
-- Tombol back kembali ke halaman sebelumnya
+- Tombol back: kembali ke halaman sebelumnya; di halaman awal muncul dialog **"Keluar aplikasi"**
 - Halaman error + tombol "Coba lagi" saat koneksi gagal
 - Link ke host lain dibuka di browser
-- **Auto-update** — cek GitHub Releases saat app dibuka, tampilkan dialog update, unduh & install APK baru
-- **Tanda tangan permanen** — keystore dibuat sekali, build berikutnya memakai kunci yang sama
+- **Menu ⋮** di pojok kanan atas → Cek update · Muat ulang · Keluar
+- **Auto-update** — cek `version.json` di GitHub Pages saat app dibuka, tampilkan dialog update, unduh & install APK baru
+- **Tanda tangan permanen** — keystore di GitHub Secrets, semua build memakai kunci yang sama
 - Ikon adaptif + monochrome (themed icons Android 13+)
+
+Pull-to-refresh sengaja **tidak dipakai** — refresh cukup lewat menu **⋮ → Muat ulang**.
 
 ## Cara build
 
 1. Push ke branch `main` (atau jalankan manual: tab **Actions** → **Build APK** → **Run workflow**)
 2. Tunggu ±3–5 menit
-3. Buka tab **Releases** → unduh `app-release.apk`
+3. Unduh APK dari salah satu:
+   - **GitHub Pages**: `https://<user>.github.io/<repo>/app-release.apk`
+   - tab **Releases** → `app-release.apk`
 4. Install di HP (aktifkan "Install unknown apps")
 
-Setiap build otomatis membuat release baru dengan tag `build-<nomor>`.
+Setiap build otomatis:
+- menulis `app-release.apk`, `version.json`, `index.html` ke branch `gh-pages`
+- membuat release dengan tag `build-<nomor>`
 
 ## Cara update
 
-- Buka app → kalau ada versi lebih baru, muncul dialog **"Versi baru tersedia"**
+- **Otomatis**: buka app → kalau ada versi lebih baru, muncul dialog **"Versi baru tersedia"**
+- **Manual**: tap tombol **⋮** di kanan atas → **Cek update**
 - Tap **Update** → APK diunduh → installer terbuka → install
-- Karena semua build ditandatangani dengan keystore yang sama, update menimpa versi lama tanpa uninstall
 
-Saat pertama kali update, Android akan minta izin **"Install unknown apps"** untuk aplikasi Aedbot —
-izinkan sekali, setelah itu update berikutnya lancar.
+Karena semua build ditandatangani dengan keystore yang sama, update menimpa versi lama tanpa uninstall.
+Saat pertama kali update, Android akan minta izin **"Install unknown apps"** untuk Aedbot — izinkan sekali.
 
 ## Tanda tangan (signing)
 
-- Run pertama membuat keystore baru (`signing/release.jks`) lalu menyimpannya ke repo sebagai
-  `signing/release.jks.b64` (teks base64)
-- Build berikutnya membaca file itu → tanda tangan tetap sama
-- Kalau keystore hilang/rusak, workflow otomatis membuat ulang dan meng-commit-nya lagi
+Keystore **hanya** disimpan di GitHub Secrets:
 
-Password keystore: `aedbot-keystore-2026`, alias: `aedbot`.
-
-> **Penting:** keystore dan password-nya ada di repo. Pastikan repo ini **private**.
-> Kalau mau pakai keystore sendiri, tambahkan secret `KEYSTORE_BASE64` (dan `KEYSTORE_PASSWORD`,
-> `KEY_ALIAS`, `KEY_PASSWORD`) di **Settings → Secrets and variables → Actions** — secret akan
-> dipakai menggantikan keystore di repo.
-
-## Kustomisasi
-
-Semua ada di `.github/workflows/build-apk.yml`:
-
-| Yang diubah | Cari di workflow |
+| Secret | Isi |
 |---|---|
-| Nama app | `<string name="app_name">Aedbot</string>` |
-| Package ID | `namespace = "dev.aedbot.app"` dan `applicationId = "dev.aedbot.app"` |
-| URL target | `APP_HOST = "aedbot.pages.dev"` dan `START_URL = "https://aedbot.pages.dev/"` |
-| Warna | blok `colors.xml` (`background`, `accent`, dll.) |
-| Logo | otomatis diambil dari `https://aedbot.pages.dev/favicon.svg` |
-| Versi Android | `minSdk = 26`, `targetSdk = 35`, `compileSdk = 35` |
+| `KEYSTORE_BASE64` | isi file `.jks` yang di-base64 (`base64 -w0 release.jks`) |
+| `KEYSTORE_PASSWORD` | password keystore |
+| `KEY_ALIAS` | alias key |
+| `KEY_PASSWORD` | password key |
 
-Versi app (`versionCode` / `versionName`) mengikuti nomor build Actions secara otomatis.
+> **Penting:** jangan pernah commit keystore atau password-nya ke repo. Kalau secret
+> `KEYSTORE_BASE64` belum diisi, workflow akan membuat keystore baru otomatis dan menyimpannya
+> sebagai `signing/release.jks.b64` di repo — hapus file itu dan pindahkan ke Secrets supaya
+> tanda tangan tetap permanen dan tidak bocor.
 
-## Struktur repo
+## GitHub Pages
+
+- **Settings → Pages → Source: Deploy from a branch → branch `gh-pages` → `/ (root)` → Save**
+- Halaman download: `https://<user>.github.io/<repo>/`
+- File `version.json` dipakai app untuk cek update:
+
+```json
+{
+  "versionCode": 12,
+  "versionName": "1.0.12",
+  "apkUrl": "https://<user>.github.io/<repo>/app-release.apk",
+  "builtAt": "2026-12-31T12:00:00Z"
+}
 

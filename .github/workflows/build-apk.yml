@@ -205,6 +205,7 @@ jobs:
           import android.widget.Button
           import android.widget.LinearLayout
           import android.widget.ProgressBar
+          import android.widget.TextView
           import android.widget.Toast
           import androidx.activity.OnBackPressedCallback
           import androidx.appcompat.app.AlertDialog
@@ -254,6 +255,8 @@ jobs:
                       webView.visibility = View.VISIBLE
                       webView.loadUrl(START_URL)
                   }
+
+                  findViewById<TextView>(R.id.menuButton).setOnClickListener { showMenu() }
 
                   webView.webViewClient = object : WebViewClient() {
                       override fun shouldOverrideUrlLoading(
@@ -314,6 +317,22 @@ jobs:
                   checkForUpdate()
               }
 
+              private fun showMenu() {
+                  val items = arrayOf("Cek update", "Muat ulang", "Keluar")
+                  AlertDialog.Builder(this)
+                      .setItems(items) { _, which ->
+                          when (which) {
+                              0 -> {
+                                  Toast.makeText(this, "Memeriksa update...", Toast.LENGTH_SHORT).show()
+                                  checkForUpdate(true)
+                              }
+                              1 -> webView.reload()
+                              2 -> confirmExit()
+                          }
+                      }
+                      .show()
+              }
+
               private fun confirmExit() {
                   AlertDialog.Builder(this)
                       .setTitle("Keluar aplikasi")
@@ -322,7 +341,7 @@ jobs:
                       .show()
               }
 
-              private fun checkForUpdate() {
+              private fun checkForUpdate(manual: Boolean = false) {
                   val endpoint = BuildConfig.UPDATE_URL
                   if (endpoint.isBlank()) return
                   Thread {
@@ -334,11 +353,23 @@ jobs:
                           val body = conn.inputStream.bufferedReader().use { it.readText() }
                           val json = JSONObject(body)
                           val latest = json.optInt("versionCode", 0)
-                          if (latest <= BuildConfig.VERSION_CODE) return@Thread
+                          if (latest <= BuildConfig.VERSION_CODE) {
+                              if (manual) {
+                                  runOnUiThread {
+                                      Toast.makeText(this, "Sudah versi terbaru", Toast.LENGTH_SHORT).show()
+                                  }
+                              }
+                              return@Thread
+                          }
                           val apkUrl = json.optString("apkUrl")
                           if (apkUrl.isBlank()) return@Thread
                           runOnUiThread { showUpdateDialog(latest, apkUrl) }
                       } catch (_: Exception) {
+                          if (manual) {
+                              runOnUiThread {
+                                  Toast.makeText(this, "Gagal memeriksa update", Toast.LENGTH_SHORT).show()
+                              }
+                          }
                       }
                   }.start()
               }
@@ -465,6 +496,20 @@ jobs:
 
               </LinearLayout>
 
+              <TextView
+                  android:id="@+id/menuButton"
+                  android:layout_width="40dp"
+                  android:layout_height="40dp"
+                  android:layout_gravity="bottom|end"
+                  android:layout_margin="12dp"
+                  android:alpha="0.55"
+                  android:background="@drawable/bg_menu_button"
+                  android:contentDescription="Menu"
+                  android:gravity="center"
+                  android:text="⋮"
+                  android:textColor="#FFFFFF"
+                  android:textSize="20sp" />
+
               <ProgressBar
                   android:id="@+id/progress"
                   style="?android:attr/progressBarStyleHorizontal"
@@ -568,6 +613,14 @@ jobs:
                   android:pathData="M54,52m-3.5,0a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0" />
           </vector>
           EOF_MONO
+
+          cat > app/src/main/res/drawable/bg_menu_button.xml <<'EOF_MENUBG'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="oval">
+              <solid android:color="#CC0B0B0F" />
+          </shape>
+          EOF_MENUBG
 
           PAGES_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/version.json"
           sed -i "s|UPDATE_URL_PLACEHOLDER|${PAGES_URL}|g" app/build.gradle.kts
